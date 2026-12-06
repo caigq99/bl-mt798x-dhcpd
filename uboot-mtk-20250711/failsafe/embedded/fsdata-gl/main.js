@@ -85,21 +85,66 @@ function getversion() {
     }
 }
 
-function upload(name) {
-    var file = document.getElementById('file').files[0]
+/* Stock-layout labels, in preference order. "stock" is unambiguous; on
+ * Xiaomi boards (e.g. Redmi AX6000) the stock layout is labelled
+ * "default" (see mt7986a-redmi-ax6000.dts), so it is the fallback.
+ * Returns null when neither label is offered by this board, so the
+ * restore is refused rather than flashing the stock image onto the
+ * wrong layout. */
+function findStockMtdLayout() {
+    var candidates = ["stock", "default"];
+    var layoutSelect = document.getElementById('mtd_layout_label');
+    if (!layoutSelect || !layoutSelect.options) return null;
+    for (var i = 0; i < candidates.length; i++) {
+        for (var j = 0; j < layoutSelect.options.length; j++) {
+            if (layoutSelect.options[j].value === candidates[i]) return candidates[i];
+        }
+    }
+    return null;
+}
+
+/* One-click restore to the vendor stock firmware. Reuses the normal
+ * firmware upload flow: the chosen file is uploaded as "firmware" with
+ * mtd_layout forced to the board's stock layout, so the backend switches
+ * the layout before flashing and saves it afterwards (see
+ * failsafe/modules/upgrade.c). No stock image is embedded in U-Boot. */
+function uploadRestoreStock() {
+    var fileInput = document.getElementById('restore_stock_file');
+    if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+        alert('Please select a stock firmware file first.');
+        return;
+    }
+    var stockLayout = findStockMtdLayout();
+    if (!stockLayout) {
+        alert('No stock MTD layout was found on this device, so the stock firmware cannot be restored from here.');
+        return;
+    }
+    if (!confirm('Restore the stock firmware now?\n\nThis switches the MTD layout to the stock layout, overwrites the current firmware, and reboots the device. Make sure the file you selected is the stock firmware for this exact device model.')) return;
+    upload('firmware', { fileInputId: 'restore_stock_file', forcedLayout: stockLayout });
+}
+
+function upload(name, options) {
+    var fileInput = (options && options.fileInputId) ? document.getElementById(options.fileInputId) : document.getElementById('file');
+    var file = fileInput && fileInput.files ? fileInput.files[0] : null;
     if (!file)
         return
 
     document.getElementById('form').style.display = 'none';
     document.getElementById('hint').style.display = 'none';
+    var restoreForm = document.getElementById('restore_stock_form');
+    if (restoreForm) restoreForm.style.display = 'none';
 
     var form = new FormData();
     form.append(name, file);
 
-    var mtd_layout_list = document.getElementById('mtd_layout_label');
-    if (mtd_layout_list && mtd_layout_list.options.length > 0) {
-        var mtd_idx = mtd_layout_list.selectedIndex;
-        form.append("mtd_layout", mtd_layout_list.options[mtd_idx].value);
+    if (options && options.forcedLayout) {
+        form.append("mtd_layout", options.forcedLayout);
+    } else {
+        var mtd_layout_list = document.getElementById('mtd_layout_label');
+        if (mtd_layout_list && mtd_layout_list.options.length > 0) {
+            var mtd_idx = mtd_layout_list.selectedIndex;
+            form.append("mtd_layout", mtd_layout_list.options[mtd_idx].value);
+        }
     }
 
     ajax({

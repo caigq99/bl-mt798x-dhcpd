@@ -26,6 +26,14 @@
 			<input id="file" type="file" name="firmware">
 			<input type="button" value="Upload" onclick="upload('firmware')">
 		</form>
+		<div id="restore_stock_form">
+			<hr>
+			<h2>Restore stock firmware / 一键恢复原厂</h2>
+			<p>Restore the vendor stock firmware in one step. Choose the stock firmware file for your device, then click the button below. The MTD layout is switched to the stock layout automatically.</p>
+			<input id="restore_stock_file" type="file" name="firmware">
+			<input type="button" value="Restore stock firmware" onclick="uploadRestoreStock()">
+			<p>This overwrites the current firmware (e.g. ImmortalWrt/OpenWrt) and the device reboots into the stock firmware. Do not power off during the restore.</p>
+		</div>
 		<div>
 			<div class="bar" id="bar" style="display: none; --percent: 0;"></div>
 		</div>

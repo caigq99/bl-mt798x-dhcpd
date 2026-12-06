@@ -1544,14 +1544,63 @@ async function failInit() {
     box.style.display = "";
 }
 
-function upload(formFieldName) {
-    const selectedFile = document.getElementById("file").files[0];
+/* Stock-layout labels, in preference order. "stock" is unambiguous; on
+ * Xiaomi boards (e.g. Redmi AX6000) the stock layout is labelled
+ * "default" (see mt7986a-redmi-ax6000.dts: "mtd layout for xiaomi stock
+ * ubi ... firmware"), so it is the fallback. Returns null when neither
+ * label is offered by this board, so the restore is refused rather than
+ * flashing the stock image onto the wrong layout. */
+function findStockMtdLayout() {
+    const candidates = ["stock", "default"];
+    const layoutSelect = document.getElementById("mtd_layout_label");
+    if (!layoutSelect || !layoutSelect.options) return null;
+    for (let i = 0; i < candidates.length; i++) {
+        for (let j = 0; j < layoutSelect.options.length; j++) {
+            if (layoutSelect.options[j].value === candidates[i]) return candidates[i];
+        }
+    }
+    return null;
+}
+
+/**
+ * One-click restore to the vendor stock firmware.
+ *
+ * Reuses the normal firmware upload flow: the chosen file is uploaded as
+ * "firmware" with mtd_layout forced to the board's stock layout, so the
+ * backend switches the layout before flashing and saves it afterwards
+ * (see failsafe/modules/upgrade.c). No stock image is embedded in U-Boot
+ * and no partition layout is changed by this code; the user still picks
+ * the stock firmware file for their exact device model.
+ */
+function uploadRestoreStock() {
+    const fileInput = document.getElementById("restore_stock_file");
+    if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+        alert(t("index.restore_stock.no_file", "Please select a stock firmware file first."));
+        return;
+    }
+    const stockLayout = findStockMtdLayout();
+    if (!stockLayout) {
+        alert(t("index.restore_stock.no_layout", "No stock MTD layout was found on this device, so the stock firmware cannot be restored from here."));
+        return;
+    }
+    if (!confirm(t("index.restore_stock.confirm", "Restore the stock firmware now?"))) return;
+    upload("firmware", { fileInputId: "restore_stock_file", forcedLayout: stockLayout });
+}
+
+function upload(formFieldName, options) {
+    const fileInput = options?.fileInputId
+        ? document.getElementById(options.fileInputId)
+        : document.getElementById("file");
+    const selectedFile = fileInput?.files?.[0];
     if (!selectedFile) return;
 
     const selectedFileName = selectedFile.name || "";
 
     const formElement = document.getElementById("form");
     if (formElement) formElement.style.display = "none";
+
+    const restoreFormElement = document.getElementById("restore_stock_form");
+    if (restoreFormElement) restoreFormElement.style.display = "none";
 
     const hintElement = document.getElementById("hint");
     if (hintElement) hintElement.style.display = "none";
@@ -1562,8 +1611,11 @@ function upload(formFieldName) {
     const formData = new FormData();
     formData.append(formFieldName, selectedFile);
 
+    const forcedLayout = options?.forcedLayout;
     const layoutSelect = document.getElementById("mtd_layout_label");
-    if (layoutSelect?.options.length > 0) {
+    if (forcedLayout) {
+        formData.append("mtd_layout", forcedLayout);
+    } else if (layoutSelect?.options.length > 0) {
         formData.append("mtd_layout", layoutSelect.options[layoutSelect.selectedIndex].value);
     }
 
